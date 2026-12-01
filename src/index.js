@@ -18,10 +18,12 @@ export class BlmPay {
     if (!apiKey) throw new TypeError('BLMPay apiKey is required');
     this.apiKey = String(apiKey).trim();
     this.hmacSecret = hmacSecret ? String(hmacSecret).trim() : null;
-    this.apiVersion = String(apiVersion || (this.hmacSecret ? 'v2' : 'v1')).toLowerCase();
+    this.apiVersion = String(apiVersion || 'v2').toLowerCase();
     if (!['v1','v2'].includes(this.apiVersion)) throw new TypeError('BLMPay apiVersion must be v1 or v2.');
     if (this.apiVersion === 'v2' && !this.hmacSecret) throw new TypeError('BLMPay hmacSecret is required for API v2.');
     this.baseUrl = String(baseUrl || `https://pay.blmtec.co.tz/api/${this.apiVersion}`).replace(/\/$/, '');
+    const base = new URL(this.baseUrl);
+    if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash) throw new TypeError('BLMPay baseUrl must be an HTTPS API URL without credentials, query or fragment.');
     this.timeoutMs = timeoutMs;
     this.integrationOrigin = this.#normalizeIntegrationOrigin(integrationOrigin);
   }
@@ -85,6 +87,7 @@ export class BlmPay {
         method:httpMethod,
         headers,
         body: body === undefined ? undefined : rawBody,
+        redirect:'error',
         signal:controller.signal
       });
       const text = await res.text(); let data;
