@@ -15,9 +15,9 @@ export class BlmPay {
     timeoutMs = 30000,
     integrationOrigin = null
   } = {}) {
-    if (!apiKey) throw new TypeError('BLMPay apiKey is required');
-    this.apiKey = String(apiKey).trim();
-    this.hmacSecret = hmacSecret ? String(hmacSecret).trim() : null;
+    this.apiKey = String(apiKey ?? '').trim();
+    if (!this.apiKey) throw new TypeError('BLMPay apiKey is required');
+    this.hmacSecret = String(hmacSecret ?? '').trim() || null;
     this.apiVersion = String(apiVersion || 'v2').toLowerCase();
     if (!['v1','v2'].includes(this.apiVersion)) throw new TypeError('BLMPay apiVersion must be v1 or v2.');
     if (this.apiVersion === 'v2' && !this.hmacSecret) throw new TypeError('BLMPay hmacSecret is required for API v2.');
@@ -46,7 +46,7 @@ export class BlmPay {
   listWebhooks = () => this.request('GET', '/webhooks');
   createWebhook = body => this.request('POST', '/webhooks', {body});
   deleteWebhook = id => this.request('DELETE', `/webhooks/${Number(id)}`);
-  activateUsdt = () => this.request('POST', '/usdt/activate', {body:{}});
+  activateUsdt = () => this.request('POST', '/usdt/activate');
   getUsdtAddress = () => this.request('GET', '/usdt/address');
   listUsdtTransfers = q => this.request('GET', '/usdt/transfers', {query:q});
   quoteUsdtWithdrawal = (address, amount, idempotencyKey) => this.request('POST', '/usdt/withdrawals/quote', {body:{address,amount},idempotencyKey});
@@ -54,6 +54,11 @@ export class BlmPay {
 
   async request(method, path, {body, query, idempotencyKey} = {}) {
     const httpMethod = String(method || 'GET').toUpperCase();
+    const key = typeof idempotencyKey === 'string' ? idempotencyKey.trim() : '';
+    if (this.apiVersion === 'v2' && httpMethod === 'POST' && !key &&
+        ['/payments', '/payouts/send', '/usdt/withdrawals/quote'].includes(path)) {
+      throw new TypeError('BLMPay Idempotency-Key is required for this request.');
+    }
     const url = new URL(this.baseUrl + path);
     for (const [k,v] of Object.entries(query || {})) {
       if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
@@ -78,7 +83,7 @@ export class BlmPay {
 
     if (this.integrationOrigin) headers['X-BLMPay-Origin'] = this.integrationOrigin;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+    if (key) headers['Idempotency-Key'] = key;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
